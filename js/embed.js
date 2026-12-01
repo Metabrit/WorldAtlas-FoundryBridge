@@ -47,7 +47,11 @@ export function startEmbed() {
   const origin = params.get('origin');
   store.setReadOnly(true);
   addEventListener('message', (event) => {
-    if (event.origin !== origin || event.source !== window.parent) return;
+    // Origin is the security boundary: only the host origin named in the URL
+    // may talk to us. No window.parent check — the host may detach this app
+    // into its own OS window (e.g. a FoundryVTT pop-out), making the sender a
+    // window that is neither parent nor top.
+    if (event.origin !== origin) return;
     const data = event.data;
     if (!data || data.waBridge !== BRIDGE_VERSION) return;
     const reply = (msg) => event.source.postMessage({ waBridge: BRIDGE_VERSION, ...msg }, event.origin);
