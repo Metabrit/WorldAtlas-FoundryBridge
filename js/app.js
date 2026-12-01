@@ -113,7 +113,8 @@ async function boot() {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
     }).catch((e) => console.warn('SW registration failed', e));
   }
-  navigator.storage?.persist?.();
+  // persist() throws in contexts without storage (e.g. sandboxed embed mode).
+  if (!isEmbed()) { try { navigator.storage?.persist?.(); } catch { /* unsupported */ } }
   // The installed app opening a .world file (double-clicked on the computer).
   if ('launchQueue' in window) {
     window.launchQueue.setConsumer(async (params) => {

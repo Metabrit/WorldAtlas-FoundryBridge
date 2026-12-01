@@ -6,8 +6,10 @@ export const RECORD_STORES = ['worlds', 'articles', 'maps'];
 
 let dbp;
 function open() {
-  dbp ??= new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB_NAME, DB_VERSION);
+  dbp ??= new Promise((resolve) => {
+    let r;
+    try { r = indexedDB.open(DB_NAME, DB_VERSION); }
+    catch { return resolve(null); } // no IndexedDB (e.g. sandboxed embed mode): memory-only
     r.onupgradeneeded = (e) => {
       const d = r.result;
       if (e.oldVersion < 1) {
@@ -18,7 +20,8 @@ function open() {
       if (e.oldVersion < 2) d.createObjectStore('history', { keyPath: 'id' });
     };
     r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    r.onerror = () => resolve(null);
+    r.onblocked = () => resolve(null);
   });
   return dbp;
 }
@@ -27,34 +30,46 @@ const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result)
 const done = (t) => new Promise((res, rej) => { t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); });
 
 export async function getAll(store) {
-  return req((await open()).transaction(store).objectStore(store).getAll());
+  const db = await open();
+  if (!db) return [];
+  return req(db.transaction(store).objectStore(store).getAll());
 }
 
 export async function get(store, key) {
-  return req((await open()).transaction(store).objectStore(store).get(key));
+  const db = await open();
+  if (!db) return undefined;
+  return req(db.transaction(store).objectStore(store).get(key));
 }
 
 export async function put(store, value) {
-  const t = (await open()).transaction(store, 'readwrite');
+  const db = await open();
+  if (!db) return;
+  const t = db.transaction(store, 'readwrite');
   t.objectStore(store).put(value);
   return done(t);
 }
 
 export async function putMany(store, values) {
   if (!values.length) return;
-  const t = (await open()).transaction(store, 'readwrite');
+  const db = await open();
+  if (!db) return;
+  const t = db.transaction(store, 'readwrite');
   const os = t.objectStore(store);
   for (const v of values) os.put(v);
   return done(t);
 }
 
 export async function getAllKeys(store) {
-  return req((await open()).transaction(store).objectStore(store).getAllKeys());
+  const db = await open();
+  if (!db) return [];
+  return req(db.transaction(store).objectStore(store).getAllKeys());
 }
 
 export async function del(store, keys) {
   if (!keys.length) return;
-  const t = (await open()).transaction(store, 'readwrite');
+  const db = await open();
+  if (!db) return;
+  const t = db.transaction(store, 'readwrite');
   const os = t.objectStore(store);
   for (const k of keys) os.delete(k);
   return done(t);
