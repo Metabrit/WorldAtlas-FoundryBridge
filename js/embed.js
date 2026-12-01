@@ -15,6 +15,25 @@ export function isEmbed() {
   return params.get('wa-embed') === '1' && !!params.get('origin');
 }
 
+// A sandboxed iframe without allow-same-origin has an opaque origin: touching
+// localStorage or indexedDB throws. In embed mode the app must never reach real
+// storage anyway, so give it an in-memory shim. This runs at module evaluation,
+// before app.js's body (which imports this file first).
+if (isEmbed()) {
+  const mem = new Map();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => void mem.set(k, String(v)),
+      removeItem: (k) => void mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => [...mem.keys()][i] ?? null,
+      get length() { return mem.size; },
+    },
+  });
+}
+
 // Whitelist of functions the host may call over the bridge.
 const RPC_FNS = {
   parseStatblock: (src) => parseStatblock(src),

@@ -50,11 +50,11 @@ let ignoreHash = false;
 // ---------------------------------------------------------------- boot
 
 async function boot() {
+  if (isEmbed()) startEmbed();
   applyTheme();
   let authError = null, returned = null;
   try { returned = await auth.handleRedirect(); } catch (e) { authError = e; }
-  if (isEmbed()) startEmbed();
-  else await store.load();
+  if (!isEmbed()) await store.load();
   await convertLegacyTables();
   await moveDeviceDefaults(oldDeviceEdge());
   await seedDemo();
