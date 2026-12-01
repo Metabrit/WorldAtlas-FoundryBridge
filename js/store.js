@@ -8,6 +8,12 @@ export const data = { worlds: new Map(), articles: new Map(), maps: new Map(), h
 export const HISTORY_LIMIT = 40;
 export let meta = { key: 'sync', localRev: 0, syncedRev: 0, eTags: {}, lastSync: null };
 
+// Embed mode (js/embed.js): the world lives in memory only and nothing is
+// ever written to IndexedDB, so a host page can view but never modify the
+// device's own data.
+let readOnly = false;
+export const setReadOnly = (v) => { readOnly = v; };
+
 const listeners = new Set();
 export const onChange = (fn) => listeners.add(fn);
 const emit = (detail) => listeners.forEach((fn) => fn(detail));
@@ -27,6 +33,7 @@ export async function load() {
 
 export async function saveMeta(patch) {
   Object.assign(meta, patch);
+  if (readOnly) return;
   await db.put('meta', meta);
 }
 
@@ -35,6 +42,7 @@ export const isDirty = () => meta.localRev > meta.syncedRev;
 // --- writes -------------------------------------------------------------
 
 export async function save(store, obj) {
+  if (readOnly) { data[store].set(obj.id, obj); return obj; }
   // Never older than the version it replaces, so a device with a slow clock
   // can't produce an edit that loses to the text it was based on.
   // An outline's prompts guide the writing; they're never kept.
@@ -296,6 +304,7 @@ const urlCache = new Map();
 
 export async function addImage(blob) {
   const id = uid();
+  if (readOnly) return id;
   await db.put('images', { id, blob, type: blob.type || 'image/jpeg', uploaded: false });
   await saveMeta({ localRev: meta.localRev + 1 });
   emit({ local: true, store: 'images', id });
@@ -313,7 +322,7 @@ export async function imageURL(id) {
 }
 
 export const getImage = (id) => db.get('images', id);
-export const putImage = (rec) => db.put('images', rec);
+export const putImage = (rec) => readOnly ? rec : db.put('images', rec);
 export const imageIds = () => db.getAllKeys('images');
 
 // Images used by live records; `demo` selects the demo world's instead of synced ones.

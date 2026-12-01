@@ -1,4 +1,5 @@
 import * as store from './store.js';
+import { isEmbed, startEmbed } from './embed.js';
 import * as auth from './auth.js';
 import * as sync from './sync.js';
 import { TYPES } from './store.js';
@@ -52,7 +53,8 @@ async function boot() {
   applyTheme();
   let authError = null, returned = null;
   try { returned = await auth.handleRedirect(); } catch (e) { authError = e; }
-  await store.load();
+  if (isEmbed()) startEmbed();
+  else await store.load();
   await convertLegacyTables();
   await moveDeviceDefaults(oldDeviceEdge());
   await seedDemo();
@@ -67,17 +69,19 @@ async function boot() {
       toast(`${e.conflicts} article${e.conflicts === 1 ? ' has' : 's have'} conflicting edits to resolve`, 7000);
     }
   });
-  sync.onStatus(renderSyncBadge);
-  sync.start();
-  // Keep the OneDrive sign-in alive in the background (see auth.renewSilently).
-  const renew = async () => { if (auth.needsRenewal() && await auth.renewSilently()) sync.sync(); };
-  renew();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') renew(); });
-  setInterval(renew, 60 * 60e3);
+  if (!isEmbed()) {
+    sync.onStatus(renderSyncBadge);
+    sync.start();
+    // Keep the OneDrive sign-in alive in the background (see auth.renewSilently).
+    const renew = async () => { if (auth.needsRenewal() && await auth.renewSilently()) sync.sync(); };
+    renew();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') renew(); });
+    setInterval(renew, 60 * 60e3);
+  }
   route();
   if (authError) toast('Sign-in failed: ' + authError.message, 7000);
   else if (returned && !returned.silent) toast('Connected to OneDrive');
-  if ('serviceWorker' in navigator) {
+  if (!isEmbed() && 'serviceWorker' in navigator) {
     // When an updated version takes over, reload once so old and new files never mix.
     // Mid-edit (another window may have updated), say so instead and let the user reload.
     const hadController = !!navigator.serviceWorker.controller;
